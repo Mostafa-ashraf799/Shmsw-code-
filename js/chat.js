@@ -51,7 +51,7 @@
       el.textContent = parts.join(' · '); el.title = (q.plan?.name ? 'الباقة: ' + q.plan.name + '\n' : '') + (l.daily_requests ? `الطلبات: ${u.daily_requests || 0}/${l.daily_requests}` : '');
     } catch {}
   };
-  const gateway = async (messages, onDelta, signal) => {
+  const gateway = async (messages, onDelta, signal, onThink) => {
     const t = await S.token(); if (!t) throw new Error('انتهت الجلسة، سجّل الدخول من جديد');
     const slug = S.set.model || C.models.find((m) => m.is_default)?.slug || C.models[0]?.slug;
     const res = await fetch(`${SHMSW_CONFIG.supabaseUrl}/functions/v1/shmsw-gateway`, { method: 'POST', signal, headers: { 'content-type': 'application/json', apikey: SHMSW_CONFIG.supabaseKey, authorization: `Bearer ${t}` }, body: JSON.stringify({ stream: true, messages, ...(slug ? { model: slug } : {}), max_tokens: 4096, temperature: 0.4 }) });
@@ -62,7 +62,7 @@
       let i; while ((i = buf.indexOf('\n\n')) >= 0) {
         const ev = buf.slice(0, i); buf = buf.slice(i + 2);
         for (const ln of ev.split('\n')) { if (!ln.startsWith('data:')) continue; let j; try { j = JSON.parse(ln.slice(5).trim()); } catch { continue; }
-          if (j.delta) { text += j.delta; onDelta(text); } else if (j.error) throw Object.assign(new Error(j.error.message || 'فشل الاستدعاء'), { code: j.error.code }); else if (j.done) fin = j; }
+          if (j.delta) { text += j.delta; onDelta(text); } else if (j.thinking) onThink && onThink(); else if (j.error) throw Object.assign(new Error(j.error.message || 'فشل الاستدعاء'), { code: j.error.code }); else if (j.done) fin = j; }
       }
     }
     if (!fin && !text) throw new Error('انقطع البث بدون رد');
@@ -192,8 +192,10 @@ ${mem.length ? mem.map((x) => '- ' + x).join('\n') : '(لا شيء)'}${ctx}`;
       for (let step = 0; step < MAX_STEPS; step++) {
         const lastUser = [...C.chat.messages].reverse().find((m) => m.role === 'user')?.content || '';
         const msgs = [{ role: 'system', content: await systemPrompt(lastUser) }, ...apiMessages(C.chat.messages)];
-        const b = bubble('ai typing'); let pend = 0;
-        const reply = await gateway(msgs, (t) => { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; C.renderMd(stripTools(t) || '…', b); scrollDown(); }); }, run.ctrl.signal).catch((e) => { b.remove(); throw e; });
+        const b = bubble('ai typing'); let pend = 0; b.textContent = '…';
+        let reply;
+        try { reply = await gateway(msgs, (t) => { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; C.renderMd(stripTools(t) || '…', b); scrollDown(); }); }, run.ctrl.signal, () => { if (!b.textContent || b.textContent === '…') b.textContent = 'المساعد يفكّر…'; }); }
+        catch (e) { b.remove(); if (e.code === 'empty_reply' && !run.emptyRetried) { run.emptyRetried = true; continue; } throw e; }
         cancelAnimationFrame(pend); b.classList.remove('typing'); const shown = stripTools(reply); if (shown) C.renderMd(shown, b); else b.remove();
         C.chat.messages.push({ role: 'assistant', content: reply }); await save();
         const { calls, bad } = parseCalls(reply);

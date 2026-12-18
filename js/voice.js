@@ -70,11 +70,14 @@
   V.stopSpeak = () => { if (audio) { audio.pause(); audio = null; } speechSynthesis.cancel(); };
   V.speak = async (text) => {
     V.stopSpeak(); text = plain(text); if (!text.trim()) return;
-    if (cloudOk('tts')) {
+    if (S.set.voiceMode !== 'browser' && cloudOk('tts')) {
       try { const r = await S.fn('shmsw-tts', { text }); audio = new Audio('data:' + (r.mime || 'audio/mpeg') + ';base64,' + r.audio_b64); await audio.play(); return; }
       catch (e) { V.failedAt.tts = Date.now(); }
     }
-    if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-EG'; speechSynthesis.speak(u); }
+    if ('speechSynthesis' in window) {
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-EG'; const vs = speechSynthesis.getVoices();
+      u.voice = vs.find((x) => /google.*(arab|عرب)|ar-EG/i.test(x.name + ' ' + x.lang)) || vs.find((x) => /^ar/i.test(x.lang)) || null; u.rate = 1; speechSynthesis.speak(u);
+    }
   };
 
   V.paint = () => { const b = $('#mic-btn'); if (b) { b.classList.toggle('accent', V.rec); b.title = V.rec ? 'إيقاف التسجيل' : 'تحدّث'; } };

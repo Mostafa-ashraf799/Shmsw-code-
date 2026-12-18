@@ -80,7 +80,7 @@
   };
 
   /* ---- local settings ---- */
-  const DEF = { theme: 'system', fontScale: 1, editorFont: 14, minimap: false, wrap: true, persona: '', callName: '', replyLen: 'normal', approve: 1, speak: false, shareFile: true, shareTree: true, model: '', autosave: true };
+  const DEF = { theme: 'system', fontScale: 1, editorFont: 14, minimap: false, wrap: true, persona: '', callName: '', replyLen: 'normal', approve: 1, speak: false, shareFile: true, shareTree: true, model: '', voiceMode: 'browser', autosave: true };
   const loadSet = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem('shc_settings') || '{}') }; } catch { return { ...DEF }; } };
   S.set = loadSet();
   S.setPref = (k, v) => { S.set[k] = v; try { localStorage.setItem('shc_settings', JSON.stringify(S.set)); } catch {} S.ev.dispatchEvent(new CustomEvent('pref', { detail: k })); };
