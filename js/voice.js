@@ -2,7 +2,7 @@
 (function () {
   const { h, icon, $ } = S; const V = (S.voice = { rec: false, stage: '', failedAt: { stt: 0, tts: 0 }, lastErr: '' });
   const SKIP = 90000;
-  const stage = (t) => { V.stage = t; const ta = $('#cin'); if (ta) ta.placeholder = t || 'اكتب رسالتك…'; };
+  const stage = (t) => { V.stage = t; const ta = $('#cin'); if (ta) ta.placeholder = t || 'اكتب رسالتك…'; const hn = $('#vbubble .vb-hint'); if (hn) hn.textContent = t || 'أسمعك… تكلّم الآن (اضغط للإيقاف)'; };
 
   /* ---- record 16 kHz mono WAV with simple silence detection ---- */
   const record = async (maxSec, onState) => {
@@ -51,7 +51,7 @@
       let text = '';
       if (S.set.voiceMode !== 'browser' && cloudOk('stt')) {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('الميكروفون يحتاج اتصالاً آمناً (https).');
-        stage('🎤 أسمعك… تكلّم الآن'); const rec = await record(20, (rms) => { const b = $('#mic-btn'); if (b) b.style.setProperty('--lv', Math.min(1, rms * 12)); });
+        stage('🎤 أسمعك… تكلّم الآن'); const rec = await record(20, (rms) => { V.level(rms * 12); });
         if (rec && rec.heard) {
           stage('⏳ جاري تحويل كلامك إلى نص…');
           try { const r = await S.fn('shmsw-stt', { audio_b64: b64(toWav(rec)), mime: 'audio/wav', lang: 'ar' }); text = (r.text || '').trim(); V.lastErr = ''; }
@@ -80,6 +80,15 @@
     }
   };
 
-  V.paint = () => { const b = $('#mic-btn'); if (b) { b.classList.toggle('accent', V.rec); b.title = V.rec ? 'إيقاف التسجيل' : 'تحدّث'; } };
+  V.paint = () => {
+    const b = $('#mic-btn'); if (b) { b.classList.toggle('accent', V.rec); b.title = V.rec ? 'إيقاف التسجيل' : 'تحدّث'; }
+    let vb = $('#vbubble');
+    if (V.rec && !vb) {
+      vb = h('div', { id: 'vbubble', role: 'button', tabindex: 0, 'aria-label': 'إيقاف الاستماع', onclick: () => V.listen() }, h('div', { class: 'vb-core' }, h('i', { class: 'b1' }), h('i', { class: 'b2' }), h('i', { class: 'b3' })), h('div', { class: 'vb-hint' }, 'أسمعك… تكلّم الآن (اضغط للإيقاف)'));
+      vb.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') V.listen(); }); document.body.append(vb);
+    } else if (!V.rec && vb) vb.remove();
+    if (vb) vb.querySelector('.vb-hint').textContent = V.stage || 'أسمعك… تكلّم الآن (اضغط للإيقاف)';
+  };
+  V.level = (x) => { const vb = $('#vbubble'); if (vb) vb.style.setProperty('--lv', Math.min(1, x).toFixed(2)); };
   V.mount = (slot) => { slot.replaceChildren(h('button', { class: 'btn icon ghost', id: 'mic-btn', 'aria-label': 'تحدّث', onclick: V.listen }, icon('mic'))); };
 })();

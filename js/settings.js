@@ -30,6 +30,7 @@
         h('div', { class: 'muted small' }, 'الصوت على الخادم يضبطه المشرف من لوحة الإدارة › الصوت. لو تعطّل ينتقل الموقع تلقائياً لصوت المتصفح.'),
         h('button', { class: 'btn', onclick: () => S.voice.speak('أهلاً، أنا شمسو كود. هذا صوتي بالإعدادات الحالية.') }, icon('speaker'), 'تجربة الصوت'));
     },
+    'المهارات': (b) => S.skills.panel(b),
     'الذاكرة': (b) => {
       const list = h('div'); b.append(h('div', { class: 'muted small' }, 'معلومات يحفظها المساعد عنك لتُستخدم في كل المحادثات. تُحفظ في متصفحك فقط.'), list);
       const draw = async () => { const m = await S.tools.memory(); list.replaceChildren(...(m.length ? m.map((x) => h('div', { class: 'listrow' }, h('div', { class: 't' }, x.t), h('button', { class: 'btn icon ghost', title: 'حذف', onclick: async () => { await S.kvSet('memory', m.filter((y) => y.id !== x.id)); draw(); } }, icon('trash')))) : [h('p', { class: 'muted' }, 'الذاكرة فارغة.')])); }; draw();

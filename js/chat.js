@@ -39,7 +39,7 @@
 
   /* ---------- gateway ---------- */
   C.loadModels = async () => {
-    try { const { data } = await S.sb.rpc('list_available_models'); C.models = (data || []).filter((m) => !['stt', 'tts'].includes(m.slug)); } catch { C.models = []; }
+    try { const { data } = await S.sb.rpc('list_available_models'); C.models = (data || []).filter((m) => !['stt', 'stt2', 'tts'].includes(m.slug)); } catch { C.models = []; }
     const sel = $('#model-sel'); if (!sel) return; sel.replaceChildren(...C.models.map((m) => h('option', { value: m.slug, selected: m.slug === S.set.model || (!S.set.model && m.is_default) }, m.display_name || m.slug)));
     sel.onchange = () => S.setPref('model', sel.value);
   };
@@ -79,6 +79,7 @@
   const systemPrompt = async (lastUser) => {
     const len = { short: 'اجعل ردودك قصيرة ومباشرة.', normal: 'اجعل الردود متوازنة.', long: 'اشرح بالتفصيل عند الحاجة.' }[S.set.replyLen] || '';
     const mem = await relMemory(lastUser || ''); let ctx = '';
+    const lu = [...(C.chat?.messages || [])].reverse().find((m) => m.role === 'user'); ctx += S.skills.prompt(lu?.skills);
     if (S.set.shareTree) ctx += '\n\nملفات المشروع الحالي:\n' + (ws.paths().join('\n') || '(فارغ)');
     if (S.set.shareFile && ws.cur && ws.files.get(ws.cur) && !ws.files.get(ws.cur).bin) { const c = ws.files.get(ws.cur).content; ctx += `\n\nالملف المفتوح في المحرر الآن: ${ws.cur}\n\`\`\`\n${c.length > 12000 ? c.slice(0, 12000) + '\n…(مقتطع)' : c}\n\`\`\``; if (ws.sel) ctx += `\n\nالنص المحدد في المحرر:\n${ws.sel.slice(0, 3000)}`; }
     return `أنت «shmsw code»، مساعد برمجة ذكي داخل محرر كود (محرك VS Code / Monaco) على الويب. من صنع KMTAa؛ إذا سُئلت من صنعك فقل ذلك، ولا تنسب نفسك لشركة أخرى ولا تذكر النموذج الذي يعمل خلفك (إن سُئلت عنه فقل إنك لا تملك هذه المعلومة). تتحدث بالعربية افتراضياً (أو بلغة المستخدم)، وتكتب كوداً صحيحاً وعملياً.
@@ -179,6 +180,7 @@ ${mem.length ? mem.map((x) => '- ' + x).join('\n') : '(لا شيء)'}${ctx}`;
     const userMsg = { role: 'user', content: text }; const files = C.att.filter((a) => a.kind === 'text'); const imgs = C.att.filter((a) => a.kind === 'img');
     if (files.length) userMsg.content += '\n\n' + files.map((f) => `[ملف مرفق: ${f.name}]\n\`\`\`\n${f.text}\n\`\`\``).join('\n\n');
     if (imgs.length) userMsg.images = imgs.map((i) => ({ type: i.type, data: i.data }));
+    const sk = await S.skills.extract(text); if (sk.length) userMsg.skills = sk;
     userMsg.shown = text; userMsg.names = C.att.map((a) => a.name); C.att = []; C.renderChips();
     C.chat.messages.push(userMsg); const ub = bubble('user'); ub.textContent = text + (userMsg.names.length ? '\n📎 ' + userMsg.names.join('، ') : ''); scrollDown();
     await C.runAgent();
@@ -262,6 +264,7 @@ ${mem.length ? mem.map((x) => '- ' + x).join('\n') : '(لا شيء)'}${ctx}`;
     const ta = h('textarea', { id: 'cin', rows: 1, placeholder: 'اكتب رسالتك…', dir: 'auto', 'aria-label': 'رسالة' });
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; });
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); C.busy ? 0 : C.send(); } });
+    S.skills.attach(ta);
     ta.addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); C.attach(fs); } });
     const fi = h('input', { type: 'file', multiple: true, accept: 'image/*,.txt,.md,.js,.ts,.json,.html,.css,.py,.java,.kt,.c,.cpp,.cs,.go,.rs,.sql,.xml,.yml,.yaml,.csv', style: 'display:none', onchange: () => { C.attach([...fi.files]); fi.value = ''; } });
     host.append(
