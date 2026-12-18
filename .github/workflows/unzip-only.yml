@@ -1,0 +1,62 @@
+name: Unzip Project
+
+on:
+  push:
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP files into repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          zips=( *.zip )
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No ZIP file found."
+            exit 0
+          fi
+
+          for archive in "${zips[@]}"; do
+            temp_dir="$(mktemp -d)"
+            unzip -q "$archive" -d "$temp_dir"
+
+            # If the archive contains one top-level folder, extract its contents.
+            entries=( "$temp_dir"/* "$temp_dir"/.[!.]* )
+            if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
+              source_dir="${entries[0]}"
+            else
+              source_dir="$temp_dir"
+            fi
+
+            # Keep existing GitHub Actions workflows unchanged.
+            rm -rf "$source_dir/.github/workflows"
+
+            cp -a "$source_dir"/. .
+            rm -rf "$temp_dir"
+
+            git rm -q --cached "$archive" 2>/dev/null || true
+            rm -f "$archive"
+          done
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Extract project ZIP"
+          git push
