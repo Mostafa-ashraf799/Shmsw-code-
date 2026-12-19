@@ -170,3 +170,5 @@ dialog::backdrop { background: rgba(5,10,30,.55); }
 .slash { position: absolute; inset-inline: 10px; bottom: calc(100% - 4px); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow); padding: 4px; z-index: 20; max-height: 220px; overflow: auto; }
 .slash-i { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: var(--r-s); cursor: pointer; }
 .slash-i.on, .slash-i:hover { background: var(--hover); }
+
+.m.ai .spk { width: 28px; height: 28px; margin-top: 4px; opacity: .6; } .m.ai .spk:hover { opacity: 1; }

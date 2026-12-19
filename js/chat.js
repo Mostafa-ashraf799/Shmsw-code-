@@ -1,7 +1,7 @@
 /* chat: streaming gateway client + ReAct agent loop + approvals + history + memory */
 (function () {
   const { h, icon, $ } = S; const ws = S.ws; const T = S.tools;
-  const MAX_STEPS = 25, MAX_CALLS = 4;
+  const MAX_STEPS = 40, MAX_CALLS = 4;
   const C = (S.chat = { chat: null, busy: false, ctrl: null, models: [], quota: null, att: [], run: null });
 
   /* ---------- markdown ---------- */
@@ -67,6 +67,7 @@
     }
     if (!fin && !text) throw new Error('انقطع البث بدون رد');
     if (fin?.quota) C.loadQuota(fin.quota); else C.loadQuota();
+    gateway.cut = !fin || /length|max_tokens/i.test(String(fin.finish_reason || ''));
     return text;
   };
 
@@ -85,6 +86,9 @@
     return `أنت «shmsw code»، مساعد برمجة ذكي داخل محرر كود (محرك VS Code / Monaco) على الويب. من صنع KMTAa؛ إذا سُئلت من صنعك فقل ذلك، ولا تنسب نفسك لشركة أخرى ولا تذكر النموذج الذي يعمل خلفك (إن سُئلت عنه فقل إنك لا تملك هذه المعلومة). تتحدث بالعربية افتراضياً (أو بلغة المستخدم)، وتكتب كوداً صحيحاً وعملياً.
 ${S.set.callName ? 'ناد المستخدم باسم: ' + S.set.callName + '.' : ''} ${S.set.persona ? 'شخصيتك/تعليمات المستخدم: ' + S.set.persona : ''} ${len}
 الوقت الآن: ${new Date().toLocaleString('ar-EG')}
+
+## متى تكتب كوداً
+لا تحوّل كل كلام المستخدم إلى كود. إن سأل سؤالاً أو دردش أو طلب شرحاً أو رأياً أو نصيحة فأجب بنص عادي ولا تستدعِ أدوات ولا تنشئ ولا تعدّل ملفات. اكتب كوداً أو عدّل الملفات فقط حين يطلب المستخدم صراحةً إنشاء شيء أو تعديله أو إصلاحه أو تشغيله. وإن كان الطلب غامضاً بين الشرح والتنفيذ فاسأله سؤالاً قصيراً واحداً.
 
 ## الأدوات
 لتنفيذ أي عمل (قراءة/كتابة ملفات، تشغيل، بحث...) اكتب كتلة بهذا الشكل بالضبط (JSON صحيح داخل سياج tool) ثم توقف وانتظر النتيجة:
@@ -201,10 +205,15 @@ ${mem.length ? mem.map((x) => '- ' + x).join('\n') : '(لا شيء)'}${ctx}`;
         cancelAnimationFrame(pend); b.classList.remove('typing'); const shown = stripTools(reply); if (shown) C.renderMd(shown, b); else b.remove();
         C.chat.messages.push({ role: 'assistant', content: reply }); await save();
         const { calls, bad } = parseCalls(reply);
+        if (gateway.cut && (run.cuts = (run.cuts || 0) + 1) <= 4) {   // the reply was cut off (token limit / dropped stream): continue instead of stopping mid-work
+          C.chat.messages.push({ role: 'user', content: 'انقطع ردك قبل أن يكتمل. أكمل من حيث توقفت دون تكرار ما كتبته؛ وإن كانت كتلة أداة ناقصة فأعد إرسالها كاملة وأقصر.' }); continue;
+        }
         if (!calls.length) {
+          if (!bad && run.did && !run.nudged && /[:：]\s*$/.test(shown.trim())) { run.nudged = true; C.chat.messages.push({ role: 'user', content: 'نفّذ الخطوة التي ذكرتها الآن باستدعاء الأداة المناسبة بدل الاكتفاء بوصفها، ثم تابع حتى تنتهي المهمة.' }); continue; }
           if (bad && malformed < 2) { malformed++; C.chat.messages.push({ role: 'user', content: 'كتلة الأداة غير صالحة. أرسلها كـ JSON صحيح: {"tool":"...","args":{...}} داخل سياج ```tool.' }); continue; }
           if (shown && S.set.speak && S.voice) S.voice.speak(shown); break;
         }
+        run.did = true;
         for (const call of calls.slice(0, MAX_CALLS)) { const r = await execCall(call, run); C.chat.messages.push({ role: 'tool', ...r }); }
         if (calls.length > MAX_CALLS) C.chat.messages.push({ role: 'user', content: `نُفّذت أول ${MAX_CALLS} أدوات فقط، اطلب الباقي في الرد التالي.` });
         await save(); S.ev.dispatchEvent(new Event('todo'));
@@ -241,7 +250,7 @@ ${mem.length ? mem.map((x) => '- ' + x).join('\n') : '(لا شيء)'}${ctx}`;
     const box = msgsEl(); if (!box) return; box.replaceChildren();
     if (!C.chat || !C.chat.messages.length) { box.append(welcome()); return; }
     for (const m of C.chat.messages) {
-      if (m.role === 'user') { if (m.shown !== undefined || !/^(\[|كتلة|نُفّذت)/.test(m.content)) { const b = bubble('user'); b.textContent = (m.shown ?? m.content) + (m.names?.length ? '\n📎 ' + m.names.join('، ') : ''); } }
+      if (m.role === 'user') { if (m.shown !== undefined || !/^(\[|كتلة|نُفّذت|انقطع|نفّذ الخطوة)/.test(m.content)) { const b = bubble('user'); b.textContent = (m.shown ?? m.content) + (m.names?.length ? '\n📎 ' + m.names.join('، ') : ''); } }
       else if (m.role === 'assistant') { const t = stripTools(m.content); if (t) C.renderMd(t, bubble('ai')); }
       else if (m.role === 'tool') { const c = toolCard(m.name, m.args, m.status === 'ok' ? 'تم ✓' : m.status === 'rejected' ? 'مرفوض' : 'فشل'); setStatus(c, m.status === 'ok' ? 'تم ✓' : m.status === 'rejected' ? 'مرفوض' : 'فشل', m.status !== 'ok'); }
     }
@@ -273,6 +282,8 @@ ${mem.length ? mem.map((x) => '- ' + x).join('\n') : '(لا شيء)'}${ctx}`;
       h('div', { class: 'msgs scroll', id: 'msgs', 'aria-live': 'polite' }),
       h('div', { class: 'composer' }, h('div', { class: 'chips', id: 'chips' }),
         h('div', { class: 'cbox' }, fi, h('button', { class: 'btn icon ghost', title: 'إرفاق ملف أو صورة', onclick: () => fi.click() }, icon('clip')), ta, h('span', { id: 'mic-slot' }), h('button', { class: 'btn icon primary', id: 'send', title: 'إرسال', onclick: () => (C.busy ? C.stop() : C.send()) }, icon('send')))));
+    { const box = $('#msgs'); const addSpk = () => box.querySelectorAll('.m.ai:not(.typing):not([data-spk])').forEach((b) => { b.dataset.spk = '1'; if (!b.textContent.trim() || b.textContent.trim() === '…') return; b.append(h('button', { class: 'btn icon ghost spk', title: 'اقرأ بصوت عالٍ', 'aria-label': 'اقرأ بصوت عالٍ', onclick: () => { const t = [...b.childNodes].filter((n) => !(n.classList && n.classList.contains('spk'))).map((n) => n.textContent).join(' '); if (S.voice) { S.voice.stopSpeak(); S.voice.speak(t); } } }, icon('speaker'))); });
+      new MutationObserver(addSpk).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); }
     C.setBusy(false); C.mountMsgs(); C.renderChips(); C.loadModels(); C.loadQuota();
     S.ev.addEventListener('ws:open', C.renderChips); S.ev.addEventListener('pref', C.renderChips);
     S.ev.addEventListener('todo', () => { const p = $('#todo-pill'); const l = S.todo || []; if (p) p.textContent = l.length ? `المهام: ${l.filter((x) => x.d).length}/${l.length}` : ''; });
